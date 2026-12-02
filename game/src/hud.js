@@ -59,15 +59,15 @@ export function drawHud(ctx, race, options = {}) {
   const mine = standings.find((row) => row.car.index === 0) ?? standings[standings.length - 1];
   const lap = Math.min(race.laps, Math.max(1, player.lap + 1));
 
-  // Top left: lap, place, clock — the three numbers a racing game is read by.
-  panel(ctx, 20, 18, 352, 108);
+  // Top left: lap, place and the race clock — the three numbers a racing game is read by.
+  panel(ctx, 20, 18, 404, 108);
   label(ctx, 'LAP', 40, 48, 17);
   value(ctx, `${lap}/${race.laps}`, 38, 100, 48);
-  label(ctx, 'POSITION', 190, 48, 17);
-  value(ctx, `${mine.place}`, 188, 100, 48, mine.place === 1 ? PALETTE.ok : PALETTE.ink);
-  value(ctx, `/${standings.length}`, 226, 100, 24, PALETTE.inkDim);
-  label(ctx, 'RACE', 290, 48, 17);
-  value(ctx, clockText(time), 288, 86, 19, PALETTE.ink, 'left', true);
+  label(ctx, 'POSITION', 196, 48, 17);
+  value(ctx, `${mine.place}`, 194, 100, 48, mine.place === 1 ? PALETTE.ok : PALETTE.ink);
+  value(ctx, `/${standings.length}`, 232, 100, 24, PALETTE.inkDim);
+  label(ctx, 'RACE TIME', 300, 48, 17);
+  value(ctx, clockText(race.state.time), 298, 82, 22, PALETTE.ink, 'left', true);
 
   // Top right: the running order, each row a place, a livery chip, a name and the gap ahead.
   const boardW = 286;
@@ -107,10 +107,10 @@ export function drawHud(ctx, race, options = {}) {
   // Bottom left: this lap, the best lap, and the car's own name.
   panel(ctx, 20, VIEW.height - 134, 356, 116);
   label(ctx, 'THIS LAP', 40, VIEW.height - 104, 17);
-  value(ctx, lapText(Math.max(0, time - player.lapStart)), 40, VIEW.height - 66, 30, PALETTE.ink, 'left', true);
+  value(ctx, lapText(Math.max(0, race.state.time - player.lapStart)), 40, VIEW.height - 66, 30, PALETTE.ink, 'left', true);
   label(ctx, 'BEST LAP', 202, VIEW.height - 104, 17);
   value(ctx, player.bestLap === null ? '--:--.--' : lapText(player.bestLap), 202, VIEW.height - 66, 30, PALETTE.accent, 'left', true);
-  label(ctx, `CAR ${player.team.number} · ${player.team.name}`, 40, VIEW.height - 34, 17, PALETTE.inkDim);
+  label(ctx, `#${player.team.number} ${player.team.name} · ${player.team.driver}`, 40, VIEW.height - 34, 17, PALETTE.inkDim);
 
   // The lap's own progress, so the frame says how far round the circuit the field is.
   const barW = 380;

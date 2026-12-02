@@ -63,7 +63,7 @@ export function poseScene(name, track, seed, world) {
       return Math.abs(leader.s - hairpinS) < 40 && leader.lap >= 1;
     });
     const hairpin = track.pointAt(hairpinS, 0);
-    frameCorner(camera, hairpin.x + 20, hairpin.y - 6, 1.34, -0.34);
+    frameCorner(camera, hairpin.x + 54, hairpin.y - 30, 1.06, -0.34);
     return { race, camera, name };
   }
 

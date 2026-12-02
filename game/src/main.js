@@ -324,6 +324,9 @@ window.__game = {
   track,
   camera,
   startRace,
+  get raceNow() {
+    return framed;
+  },
   get screen() {
     return screen;
   },
