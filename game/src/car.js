@@ -149,8 +149,11 @@ export function advanceLap(car, track, raceTime) {
   if (car.lastS > half && car.s < half) {
     car.lap += 1;
     const lapTime = raceTime - car.lapStart;
-    car.lapTime = lapTime;
-    if (lapTime > 1 && (car.bestLap === null || lapTime < car.bestLap)) car.bestLap = lapTime;
+    // The first crossing is the start of lap 1, not a lap finished: it only opens the clock.
+    if (car.lap >= 1 && lapTime > 1 && (car.bestLap === null || lapTime < car.bestLap)) {
+      car.lapTime = lapTime;
+      car.bestLap = lapTime;
+    }
     car.lapStart = raceTime;
   }
   car.lastS = car.s;
