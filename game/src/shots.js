@@ -81,11 +81,12 @@ export function poseScene(name, seed, tools) {
   }
 
   if (name === 'drift') {
-    const world = makeWorld('meridian', seed);
+    // The canyon's hairpin, so the third world is in the sheet too: dust instead of spray.
+    const world = makeWorld('hollow', seed + 71);
     drive(world, effects, marks, 3.4);
     drive(world, effects, marks, 30, (w) => {
       const car = w.race.cars[0];
-      return bendAt(w.track, car) > 0.0055 && car.speed > 200 && Math.abs(car.slip) < 40 && car.lat > -6;
+      return bendAt(w.track, car) > 0.0055 && car.speed > 200 && Math.abs(car.slip) < 40 && car.lat > -6 && car.s > w.track.length * 0.3;
     });
     // Hands off the throttle, the wheel turned in, the handbrake pulled: the tail steps out.
     drive(world, effects, marks, 0.55, (w) => Math.abs(w.race.cars[0].slip) > 70, {

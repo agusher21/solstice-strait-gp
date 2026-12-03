@@ -22,6 +22,10 @@ export function createRace(track, seed) {
     cars.push(createCar(track, TEAMS[index % TEAMS.length], index));
   }
   const drivers = createDrivers(random, cars.map((car) => car.team));
+  const pads = (track.circuit.pads ?? []).map(([fraction, lat]) => {
+    const p = track.pointAt(fraction * track.length, lat);
+    return { x: p.x, y: p.y, lat, s: fraction * track.length, heading: p.heading };
+  });
 
   const state = {
     phase: PHASE_GRID,
@@ -121,6 +125,32 @@ export function createRace(track, seed) {
         stepCar(car, track, input, dt);
         advanceLap(car, track, state.time);
         if (car.lap > before) events |= 1;
+
+        // A boost pad under the wheels: a shove, and a flash on the car.
+        for (const pad of pads) {
+          if (Math.hypot(car.x - pad.x, car.y - pad.y) > 24) continue;
+          if (Math.abs(car.lat - pad.lat) > CAR.padHalfWidth) continue;
+          if (car.boost < CAR.padBoost) {
+            car.boost = CAR.padBoost;
+            car.padFlash = 0.45;
+            if (car.index === 0) events |= 8;
+          }
+        }
+
+        // Sector timing: each third of the lap, against the car's own best third.
+        const third = track.length / 3;
+        const sector = Math.min(2, Math.max(0, Math.floor(car.s / third)));
+        if (car.lap >= 0 && sector !== car.sector) {
+          const sectorTime = state.time - car.sectorStart;
+          if (sectorTime > 0.6) {
+            const best = car.bestSector[car.sector];
+            car.sectorDelta = best === null ? 0 : sectorTime - best;
+            if (best === null || sectorTime < best) car.bestSector[car.sector] = sectorTime;
+            car.lastSector = sectorTime;
+          }
+          car.sectorStart = state.time;
+          car.sector = sector;
+        }
         if (car.lap >= RACE.laps && !car.finished) {
           car.finished = true;
           car.finishTime = state.time;
@@ -189,6 +219,7 @@ export function createRace(track, seed) {
 
   return {
     track,
+    pads,
     cars,
     drivers,
     state,

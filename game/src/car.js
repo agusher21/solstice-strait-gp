@@ -48,6 +48,14 @@ export function createCar(track, team, index) {
     boost: 0,
     /** How long the current slide has lasted, and the boost it is building. */
     slide: 0,
+    /** A boost pad just taken: seconds of the flash that says so. */
+    padFlash: 0,
+    /** Which third of the lap the car is in, when that third began, and the last third's time. */
+    sector: 0,
+    sectorStart: 0,
+    lastSector: 0,
+    sectorDelta: 0,
+    bestSector: [null, null, null],
   };
 }
 
@@ -107,6 +115,7 @@ export function stepCar(car, track, input, dt) {
   } else {
     car.slide = Math.max(0, car.slide - dt * 2);
   }
+  if (car.padFlash > 0) car.padFlash = Math.max(0, car.padFlash - dt);
   if (car.boost > 0) {
     car.boost = Math.max(0, car.boost - dt);
     speed += CAR.draftPush * 1.5 * dt;

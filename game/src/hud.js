@@ -183,6 +183,12 @@ export function drawHud(ctx, race, options = {}) {
   value(ctx, lapText(Math.max(0, race.state.time - player.lapStart)), 40, VIEW.height - 128, 30, PALETTE.ink, 'left', true);
   label(ctx, 'BEST LAP', 202, VIEW.height - 166, 17);
   value(ctx, player.bestLap === null ? '--:--.--' : lapText(player.bestLap), 202, VIEW.height - 128, 30, PALETTE.accent, 'left', true);
+  if (player.lastSector > 0) {
+    const delta = player.sectorDelta;
+    const tone = Math.abs(delta) < 0.001 ? PALETTE.inkDim : delta < 0 ? PALETTE.ok : PALETTE.danger;
+    label(ctx, `S${player.sector + 1}`, 290, VIEW.height - 166, 15, PALETTE.inkDim);
+    value(ctx, `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(2)}`, 292, VIEW.height - 142, 17, tone, 'left', true);
+  }
   gauge(ctx, 40, VIEW.height - 108, 150, 'TYRES', player.tyre, player.tyre < 0.35 ? PALETTE.danger : PALETTE.ok);
   gauge(ctx, 202, VIEW.height - 108, 150, 'FUEL', player.fuel, player.fuel < 0.2 ? PALETTE.danger : '#5ad1ff');
   label(ctx, `#${player.team.number} ${player.team.name} · ${player.team.driver}`, 40, VIEW.height - 34, 16, PALETTE.inkDim);
@@ -211,6 +217,14 @@ export function drawHud(ctx, race, options = {}) {
     ctx.roundRect(VIEW.width / 2 - 84, chipY, 168, 34, 8);
     ctx.fill();
     label(ctx, 'DRIFT', VIEW.width / 2, chipY + 23, 18, '#1d1403', 'center');
+    chipY -= 42;
+  }
+  if (player.boost > 0.05) {
+    ctx.fillStyle = 'rgba(150,240,255,0.92)';
+    ctx.beginPath();
+    ctx.roundRect(VIEW.width / 2 - 86, chipY, 172, 34, 8);
+    ctx.fill();
+    label(ctx, 'BOOST', VIEW.width / 2, chipY + 23, 18, '#03151f', 'center');
     chipY -= 42;
   }
   if (player.draft > 0.25) {

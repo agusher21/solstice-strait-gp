@@ -15,10 +15,13 @@
 Three laps and six cars a round, points to the top six, and a championship table that carries between
 them. The cape has a long pit straight, a fast right at Turn 1, the tight Lighthouse hairpin and the
 esses through its middle; Cinder Row is square street corners with chamfered fillets and a long back
-straight; Hollow Mesa is fast, wide and flowing with a hairpin at the mesa. Running wide costs grip,
-the handbrake turns a tidy line into a drift with tyre smoke and rubber left on the road, a held slide
-pays back as a drift boost, and tucking in behind a rival pulls you along in its slipstream. Tyres
-wear and fuel burns across a race, and both bite into the car's pace, so a tidy line wins.
+straight; Hollow Mesa is fast, wide and flowing with a hairpin at the mesa. Each circuit has three
+boost pads on its kerbs — chevrons on the tarmac that shove a car along — and the rivals will cross the
+road to take one. Running wide costs grip, the handbrake turns a tidy line into a drift with tyre smoke
+and rubber left on the road, a held slide pays back as a drift boost, and tucking in behind a rival
+pulls you along in its slipstream. Tyres wear and fuel burns across a race, and both bite into the
+car's pace, so a tidy line wins. The HUD times each third of the lap against the car's best, and the
+map in the corner carries every car's dot.
 
 Five rivals drive the same car with their own pace, their own line and their own idea of when to pass.
 

@@ -9,6 +9,8 @@ export const CIRCUITS = [
     subtitle: 'Solstice Strait',
     world: 'coast',
     weather: 'clear',
+    /** Boost pads: a fraction of the lap and the offset from the centre line. */
+    pads: [[0.09, -16], [0.47, 14], [0.78, -10]],
     /** Corners in order, on the map: the long pit straight, Turn 1, the lighthouse, the esses. */
     points: [
       [1150, 1202], // start/finish line, on the pit straight
@@ -43,6 +45,7 @@ export const CIRCUITS = [
     subtitle: 'Neon Street Circuit',
     world: 'city',
     weather: 'rain',
+    pads: [[0.12, 18], [0.5, -14], [0.82, 12]],
     /** A street grid: square corners with chamfered fillets, two notches into the blocks, one long
      *  back straight, and a wide right onto the start straight. */
     points: [
@@ -78,6 +81,7 @@ export const CIRCUITS = [
     subtitle: 'Canyon Sprint',
     world: 'canyon',
     weather: 'dust',
+    pads: [[0.16, -18], [0.44, 12], [0.7, -12]],
     /** Fast, wide and flowing: a long opening straight, a climb, and a tight hairpin at the mesa. */
     points: [
       [340, 1120],

@@ -78,7 +78,18 @@ export function driverInput(driver, car, track, cars, race) {
     avoid = Math.max(avoid, Math.sign(other.lat - car.lat) * -4);
   }
 
-  const lane = clamp(track.lineOffset[index] * driver.apex + sway + avoid, -TRACK.width / 2 + 8, TRACK.width / 2 - 8);
+  let lane = clamp(track.lineOffset[index] * driver.apex + sway + avoid, -TRACK.width / 2 + 8, TRACK.width / 2 - 8);
+
+  // A boost pad just up the road is worth crossing the circuit for, if the line allows it.
+  if (race.pads !== undefined && avoid === 0) {
+    for (const pad of race.pads) {
+      const gap = pad.s - car.s;
+      if (gap < 20 || gap > 170) continue;
+      if (Math.abs(pad.lat - lane) > 34) continue;
+      lane += (pad.lat - lane) * 0.6;
+      break;
+    }
+  }
   const target = track.pointAt(car.s + lookahead, lane);
   const wanted = bearing(car, target.x, target.y);
   const steer = clamp(wanted / 0.42, -1, 1);

@@ -61,6 +61,10 @@ export const CAR = {
   grassDrag: 1.9,
   /** The pull a car gets tucking in behind another, world units a second squared at full draft. */
   draftPush: 46,
+  /** What a boost pad gives a car: seconds of boost, and how much of the pad counts as on it. */
+  padBoost: 1.15,
+  padLength: 30,
+  padHalfWidth: 16,
   /** How hard two cars push each other apart when their bodies touch. */
   bump: 120,
   /** Displayed speed = world units a second times this. */

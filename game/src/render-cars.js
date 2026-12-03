@@ -89,6 +89,18 @@ export function drawCar(ctx, car, time, options = {}) {
 
   ctx.rotate(car.heading);
 
+  // A boost pad taken a moment ago: a green flare under the car.
+  if (car.padFlash > 0) {
+    const a = Math.min(1, car.padFlash / 0.45);
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+    glow.addColorStop(0, `rgba(170,245,255,${(0.45 * a).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(170,245,255,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Wheels first, so the body sits over them.
   ctx.fillStyle = '#14161b';
   const wheel = { length: length * 0.2, width: width * 0.22 };

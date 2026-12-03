@@ -57,7 +57,7 @@ export function createTrackPainter(track, random) {
   }
 
   /** The road: run-off, kerb band, asphalt, edge lines, and the chequered start band. */
-  function paintSurface(ctx) {
+  function paintSurface(ctx, time) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
@@ -95,6 +95,32 @@ export function createTrackPainter(track, random) {
     ctx.stroke(edgeLeft);
     ctx.stroke(edgeRight);
     paintStartLine(ctx);
+    paintPads(ctx, time);
+  }
+
+  /** The boost pads: a strip of chevrons on the road, running with the direction of travel. */
+  function paintPads(ctx, time) {
+    for (const [fraction, lat] of track.circuit.pads ?? []) {
+      const p = track.pointAt(fraction * track.length, lat);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.heading);
+      const glow = 0.45 + 0.35 * Math.sin(time * 3.4);
+      ctx.fillStyle = `rgba(150,240,255,${(0.26 + 0.22 * glow).toFixed(3)})`;
+      ctx.fillRect(-16, -CAR.width * 0.9, 32, CAR.width * 1.8);
+      ctx.strokeStyle = `rgba(225,250,255,${(0.6 + 0.35 * glow).toFixed(3)})`;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'butt';
+      for (let arrow = 0; arrow < 2; arrow += 1) {
+        const ox = -10 + arrow * 14 + ((time * 26) % 14);
+        ctx.beginPath();
+        ctx.moveTo(ox - 5, -11);
+        ctx.lineTo(ox + 5, 0);
+        ctx.lineTo(ox - 5, 11);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   /** The start/finish band: a chequer square across the road at s = 0. */
@@ -466,7 +492,7 @@ export function createTrackPainter(track, random) {
     props,
     draw(ctx, camera, time) {
       paintGround(ctx, camera);
-      paintSurface(ctx);
+      paintSurface(ctx, time);
       paintProps(ctx, camera, time);
     },
     bounds: track.bounds,
