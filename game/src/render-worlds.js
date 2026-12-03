@@ -153,7 +153,7 @@ function paintCityGround(ctx, camera, theme, blocks) {
         if (!lit) continue;
         const wx = block.x + 10 + cx * ((block.w - 20) / cols);
         const wy = block.y + 10 + cy * ((block.h - 20) / rows);
-        ctx.fillStyle = block.windows % 2 === 0 ? 'rgba(255,214,140,0.75)' : 'rgba(150,205,255,0.6)';
+        ctx.fillStyle = block.windows % 2 === 0 ? 'rgba(255,214,140,0.92)' : 'rgba(150,205,255,0.8)';
         ctx.fillRect(wx, wy, 10, 7);
       }
     }

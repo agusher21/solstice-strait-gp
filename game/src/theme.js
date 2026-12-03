@@ -24,6 +24,8 @@ export const THEMES = {
     wet: false,
     /** What the sky and the light look like: used for the vignette and the car shading. */
     lightTint: 'rgba(255,196,120,0.10)',
+    /** The kerb's white-dash rhythm: [dash, gap], so a circuit can lean warm or neon. */
+    kerbDash: [30, 30],
   },
   city: {
     id: 'city',
@@ -46,6 +48,7 @@ export const THEMES = {
     night: true,
     wet: true,
     lightTint: 'rgba(120,160,255,0.12)',
+    kerbDash: [18, 40],
   },
   canyon: {
     id: 'canyon',
@@ -68,6 +71,7 @@ export const THEMES = {
     night: false,
     wet: false,
     lightTint: 'rgba(255,180,90,0.14)',
+    kerbDash: [24, 34],
   },
 };
 
