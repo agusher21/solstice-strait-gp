@@ -51,6 +51,53 @@ function speedRail(ctx, x, y, w, h, kmh, top = 300) {
   ctx.fill();
 }
 
+/** The whole circuit in the corner, with a dot for every car: the lap's shape in one glance. */
+function drawCircuitMap(ctx, race, x, y, w, h) {
+  const track = race.track;
+  const bounds = track.bounds;
+  const pad = 10;
+  const scale = Math.min((w - pad * 2) / (bounds.maxX - bounds.minX), (h - pad * 2) / (bounds.maxY - bounds.minY));
+  const ox = x + (w - (bounds.maxX - bounds.minX) * scale) / 2 - bounds.minX * scale;
+  const oy = y + (h - (bounds.maxY - bounds.minY) * scale) / 2 - bounds.minY * scale;
+
+  panel(ctx, x, y, w, h, 10);
+  label(ctx, 'MERIDIAN POINT', x + 14, y + 22, 13, PALETTE.inkDim);
+
+  const { x: px, y: py, n } = track.points;
+  ctx.beginPath();
+  for (let index = 0; index <= n; index += 3) {
+    const i = index % n;
+    const sx = ox + px[i] * scale;
+    const sy = oy + py[i] * scale;
+    if (index === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 3.4;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(10,18,26,0.9)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  for (const car of race.cars) {
+    const sx = ox + car.x * scale;
+    const sy = oy + car.y * scale;
+    if (car.index === 0) {
+      ctx.fillStyle = PALETTE.accent;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = car.team.body;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 /** Lap counter, place, clock, the running order and the speed: the block a racing game must have. */
 export function drawHud(ctx, race, options = {}) {
   const { time } = options;
@@ -69,8 +116,11 @@ export function drawHud(ctx, race, options = {}) {
   label(ctx, 'RACE TIME', 300, 48, 17);
   value(ctx, clockText(race.state.time), 298, 82, 22, PALETTE.ink, 'left', true);
 
+  // Top middle: the whole circuit, with every car's dot on it.
+  drawCircuitMap(ctx, race, 440, 18, 300, 168);
+
   // Top right: the running order, each row a place, a livery chip, a name and the gap ahead.
-  const boardW = 286;
+  const boardW = 270;
   const rowH = 32;
   const boardH = 40 + standings.length * rowH;
   const boardX = VIEW.width - boardW - 20;
@@ -127,6 +177,24 @@ export function drawHud(ctx, race, options = {}) {
   ctx.fill();
   label(ctx, 'LAP DISTANCE', barX - 14, barY + 11, 14, PALETTE.inkDim, 'right');
   label(ctx, 'FINISH', barX + barW + 14, barY + 11, 14, PALETTE.inkDim, 'left');
+
+  // Slipstream and drift: the two things a still frame can show about how the car feels.
+  let chipY = VIEW.height - 96;
+  if (Math.abs(player.slip) > CAR.driftSlip) {
+    ctx.fillStyle = 'rgba(255,209,102,0.94)';
+    ctx.beginPath();
+    ctx.roundRect(VIEW.width / 2 - 84, chipY, 168, 34, 8);
+    ctx.fill();
+    label(ctx, 'DRIFT', VIEW.width / 2, chipY + 23, 18, '#1d1403', 'center');
+    chipY -= 42;
+  }
+  if (player.draft > 0.25) {
+    ctx.fillStyle = 'rgba(90,209,255,0.92)';
+    ctx.beginPath();
+    ctx.roundRect(VIEW.width / 2 - 104, chipY, 208, 34, 8);
+    ctx.fill();
+    label(ctx, 'SLIPSTREAM', VIEW.width / 2, chipY + 23, 17, '#03151f', 'center');
+  }
 
   if (race.state.phase === 'grid') drawLights(ctx, race.state);
 }

@@ -135,6 +135,20 @@ export function createRace(track, seed) {
         }
       }
 
+      // The slipstream: a car within 90 of the one ahead, on the same line, is being towed.
+      for (const car of cars) car.draft = 0;
+      for (let a = 0; a < cars.length; a += 1) {
+        for (let b = 0; b < cars.length; b += 1) {
+          if (a === b) continue;
+          const behind = cars[a];
+          const ahead = cars[b];
+          const gap = ahead.progress - behind.progress;
+          if (gap < 6 || gap > 90) continue;
+          if (Math.abs(ahead.lat - behind.lat) > CAR.width * 0.9) continue;
+          behind.draft = Math.max(behind.draft, 1 - gap / 90);
+        }
+      }
+
       const sorted = order();
       state.leader = sorted[0];
       if (cars.every((car) => car.finished)) state.phase = PHASE_DONE;

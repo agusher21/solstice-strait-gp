@@ -30,7 +30,7 @@ export const TRACK = {
   /** The racing surface between the kerbs. */
   width: 78,
   /** Painted kerb band either side of the surface. */
-  kerb: 7,
+  kerb: 11,
   /** Spacing of the samples the physics and the painter both walk. */
   spacing: 10,
   /** Distance either side of a sample that still counts as on the racing surface. */
@@ -59,6 +59,8 @@ export const CAR = {
   driftSlip: 46,
   /** Ballast added when a car runs wide, so the grass is a real penalty. */
   grassDrag: 1.9,
+  /** The pull a car gets tucking in behind another, world units a second squared at full draft. */
+  draftPush: 46,
   /** How hard two cars push each other apart when their bodies touch. */
   bump: 120,
   /** Displayed speed = world units a second times this. */

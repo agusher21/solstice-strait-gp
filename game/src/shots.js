@@ -43,6 +43,18 @@ export function poseScene(name, track, seed, world) {
   // Everything starts the same way: the lights, then three seconds of racing.
   run(3.4);
 
+  if (name === 'cover') {
+    // The start/finish straight as the field comes through it on lap 2: the chequered band, the
+    // gantry, the board that names the circuit, and six cars on the road in one look.
+    run(40, (r) => {
+      const leader = r.cars.reduce((a, b) => (a.progress > b.progress ? a : b));
+      return leader.lap >= 1 && leader.s < 90;
+    });
+    const line = track.pointAt(0, 0);
+    frameCorner(camera, line.x + 130, line.y - 60, 1.0, -0.055);
+    return { race, camera, name };
+  }
+
   if (name === 'chase') {
     // Find the fastest corner the car takes, then put it in a drift there.
     run(30, (r) => {
@@ -59,7 +71,7 @@ export function poseScene(name, track, seed, world) {
     // Run the race until the field is arriving at the lighthouse hairpin together.
     const hairpinS = track.length * 0.285;
     run(40, (r) => {
-      const leader = r.cars.reduce((a, b) => (a.s > b.s ? a : b));
+      const leader = r.cars.reduce((a, b) => (a.progress > b.progress ? a : b));
       return Math.abs(leader.s - hairpinS) < 40 && leader.lap >= 1;
     });
     const hairpin = track.pointAt(hairpinS, 0);
@@ -82,7 +94,8 @@ export function poseScene(name, track, seed, world) {
     return { race, camera, name };
   }
 
-  // The cover: a full lap of the circuit in one frame, the field spread round it.
+  // The cover: a whole lap of the circuit in one frame, with the pack strung through the middle of
+  // the cape — six cars on the road, the chequered line and the gantry at the start of it.
   run(26);
   frameOverview(camera, track.bounds, 60);
   return { race, camera, name };

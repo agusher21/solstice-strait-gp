@@ -200,7 +200,7 @@ export function createTrackPainter(track, random) {
     ctx.lineWidth = TRACK.width + TRACK.kerb * 2;
     ctx.stroke(road);
     ctx.strokeStyle = PALETTE.kerbWhite;
-    ctx.setLineDash([22, 22]);
+    ctx.setLineDash([30, 30]);
     ctx.stroke(road);
     ctx.setLineDash([]);
 

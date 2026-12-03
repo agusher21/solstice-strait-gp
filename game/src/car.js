@@ -38,6 +38,8 @@ export function createCar(track, team, index) {
     handbrake: false,
     bumpTimer: 0,
     wobble: 0,
+    /** 0 to 1: how deep in another car's slipstream this car is. */
+    draft: 0,
   };
 }
 
@@ -90,6 +92,8 @@ export function stepCar(car, track, input, dt) {
   if (input.throttle <= 0 && input.brake <= 0) {
     speed -= speed * 0.55 * dt;
   }
+  // Tucked in behind another car the air is thinner: the slipstream pulls a car along.
+  if (car.draft > 0 && input.throttle > 0.3) speed += CAR.draftPush * car.draft * dt;
   if (!onTrack) speed -= speed * CAR.grassDrag * dt;
   speed = Math.min(topSpeed, Math.max(-CAR.reverse, speed));
 
