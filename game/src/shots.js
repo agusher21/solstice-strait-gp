@@ -107,6 +107,6 @@ export function poseScene(name, seed, tools) {
     return leader.lap >= 1 && leader.s < 90;
   });
   const line = world.track.pointAt(0, 0);
-  frameCorner(camera, line.x - 70, line.y - 30, 0.92, -0.055);
+  frameCorner(camera, line.x - 80, line.y - 16, 1.24, -0.045);
   return { ...world, camera, round: 0, screen: 'race' };
 }
