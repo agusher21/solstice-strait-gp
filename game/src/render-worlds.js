@@ -297,6 +297,9 @@ export function propsFor(track, random, world) {
       push('streetlight', s, -(TRACK.width / 2 + 30));
       push('streetlight', s + len / 28, TRACK.width / 2 + 30);
     }
+    // A floodlight wash over the grid and the pit straight, so the start reads at night.
+    push('floodlight', 30, 0, { r: 620 });
+    push('floodlight', len - 120, 0, { r: 420 });
     push('neon', 120, -(TRACK.width / 2 + 96), { text: 'CINDER', tint: '#ff2f7d' });
     push('neon', len * 0.28, TRACK.width / 2 + 98, { text: 'ROW 9', tint: '#3ad1ff' });
     push('neon', len * 0.63, -(TRACK.width / 2 + 96), { text: 'NIGHT RUN', tint: '#ff2f7d' });

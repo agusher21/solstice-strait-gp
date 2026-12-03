@@ -161,6 +161,9 @@ export function createTrackPainter(track, random) {
         case 'cactus':
           paintCactus(ctx);
           break;
+        case 'floodlight':
+          paintFloodlight(ctx, item);
+          break;
         default:
           break;
       }
@@ -350,6 +353,19 @@ export function createTrackPainter(track, random) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(item.label, 0, 1);
+  }
+
+  /** A floodlight over the grid: one broad, warm wash that lifts the start out of the night. */
+  function paintFloodlight(ctx, item) {
+    const r = item.r ?? 500;
+    const grad = ctx.createRadialGradient(0, 0, 40, 0, 0, r);
+    grad.addColorStop(0, 'rgba(226,238,255,0.17)');
+    grad.addColorStop(0.55, 'rgba(200,220,255,0.09)');
+    grad.addColorStop(1, 'rgba(200,220,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   /** A streetlight: a pool of cold light on the pavement, and a head that glows at night. */

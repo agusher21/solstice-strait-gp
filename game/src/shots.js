@@ -53,14 +53,11 @@ export function poseScene(name, seed, tools) {
   const { effects, marks, championship } = tools;
 
   if (name === 'night') {
+    // Cinder Row on the grid: the field abreast under the five red bulbs, the rain and the neon.
     const world = makeWorld('cinder', seed + 33);
-    drive(world, effects, marks, 3.4);
-    drive(world, effects, marks, 26, (w) => {
-      const leader = w.race.cars.reduce((a, b) => (a.progress > b.progress ? a : b));
-      return leader.lap >= 1 && Math.abs(leader.s - w.track.length * 0.62) < 60;
-    });
-    const corner = world.track.pointAt(world.track.length * 0.665, 0);
-    frameCorner(camera, corner.x + 10, corner.y + 120, 1.02, -0.34);
+    drive(world, effects, marks, 3.1);
+    const grid = world.track.pointAt(world.track.length - 34, 0);
+    frameCorner(camera, grid.x, grid.y - 46, 1.5, -0.075);
     return { ...world, camera, round: 1, screen: 'race' };
   }
 
