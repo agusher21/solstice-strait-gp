@@ -31,6 +31,21 @@ function value(ctx, text, x, y, size = 26, colour = PALETTE.ink, align = 'left',
   ctx.fillText(text, x, y);
 }
 
+/** A condition gauge: a label, a bar that empties as the thing wears, and the percentage. */
+function gauge(ctx, x, y, width, name, share, colour) {
+  const clamped = Math.max(0, Math.min(1, share));
+  label(ctx, name, x, y, 13, PALETTE.inkDim);
+  value(ctx, `${Math.round(clamped * 100)}%`, x + width, y, 14, colour, 'right', true);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.beginPath();
+  ctx.roundRect(x, y + 8, width, 9, 4);
+  ctx.fill();
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.roundRect(x, y + 8, Math.max(4, width * clamped), 9, 4);
+  ctx.fill();
+}
+
 /** The speed block: the figure a person reads first, beside a rail that fills toward the limit. */
 function speedRail(ctx, x, y, w, h, kmh, top = 300) {
   const share = Math.max(0, Math.min(1, kmh / top));
@@ -52,7 +67,7 @@ function speedRail(ctx, x, y, w, h, kmh, top = 300) {
 }
 
 /** The whole circuit in the corner, with a dot for every car: the lap's shape in one glance. */
-function drawCircuitMap(ctx, race, x, y, w, h) {
+function drawCircuitMap(ctx, race, x, y, w, h, title) {
   const track = race.track;
   const bounds = track.bounds;
   const pad = 10;
@@ -61,7 +76,7 @@ function drawCircuitMap(ctx, race, x, y, w, h) {
   const oy = y + (h - (bounds.maxY - bounds.minY) * scale) / 2 - bounds.minY * scale;
 
   panel(ctx, x, y, w, h, 10);
-  label(ctx, 'MERIDIAN POINT', x + 14, y + 22, 13, PALETTE.inkDim);
+  label(ctx, title ?? 'CIRCUIT', x + 14, y + 22, 13, PALETTE.inkDim);
 
   const { x: px, y: py, n } = track.points;
   ctx.beginPath();
@@ -116,8 +131,8 @@ export function drawHud(ctx, race, options = {}) {
   label(ctx, 'RACE TIME', 300, 48, 17);
   value(ctx, clockText(race.state.time), 298, 82, 22, PALETTE.ink, 'left', true);
 
-  // Top middle: the whole circuit, with every car's dot on it.
-  drawCircuitMap(ctx, race, 440, 18, 300, 168);
+  // Top middle: the whole circuit, with every car's dot on it and the round it belongs to.
+  drawCircuitMap(ctx, race, 440, 18, 300, 168, `${race.track.circuit.title} · ROUND ${(options.round ?? 0) + 1}/${options.rounds ?? 1}`);
 
   // Top right: the running order, each row a place, a livery chip, a name and the gap ahead.
   const boardW = 270;
@@ -146,6 +161,14 @@ export function drawHud(ctx, race, options = {}) {
     value(ctx, gap, boardX + boardW - 16, y + 17, 16, PALETTE.inkDim, 'right', true);
   }
 
+  // The conditions, if they are anything but clear: rain, or the canyon's dust.
+  if (options.weather && options.weather !== 'clear') {
+    const labelText = options.weather === 'rain' ? 'WET · RAIN' : 'HEAT HAZE';
+    const chipW = 132;
+    panel(ctx, 20, 140, chipW, 40, 8);
+    label(ctx, labelText, 20 + chipW / 2, 166, 15, options.weather === 'rain' ? '#7ef0ff' : PALETTE.accent, 'center');
+  }
+
   // Bottom right: the speed, huge, with the rail that shows how close to the limit it is.
   const speedPanel = { x: VIEW.width - 268, y: VIEW.height - 166, w: 248, h: 148 };
   panel(ctx, speedPanel.x, speedPanel.y, speedPanel.w, speedPanel.h);
@@ -154,13 +177,15 @@ export function drawHud(ctx, race, options = {}) {
   label(ctx, 'KM/H', speedPanel.x + 20, speedPanel.y + 128, 20);
   speedRail(ctx, speedPanel.x, speedPanel.y, speedPanel.w, speedPanel.h, Math.abs(player.speed) * CAR.kmhPerUnit);
 
-  // Bottom left: this lap, the best lap, and the car's own name.
-  panel(ctx, 20, VIEW.height - 134, 356, 116);
-  label(ctx, 'THIS LAP', 40, VIEW.height - 104, 17);
-  value(ctx, lapText(Math.max(0, race.state.time - player.lapStart)), 40, VIEW.height - 66, 30, PALETTE.ink, 'left', true);
-  label(ctx, 'BEST LAP', 202, VIEW.height - 104, 17);
-  value(ctx, player.bestLap === null ? '--:--.--' : lapText(player.bestLap), 202, VIEW.height - 66, 30, PALETTE.accent, 'left', true);
-  label(ctx, `#${player.team.number} ${player.team.name} · ${player.team.driver}`, 40, VIEW.height - 34, 17, PALETTE.inkDim);
+  // Bottom left: this lap, the best lap, and what is left of the tyres and the fuel.
+  panel(ctx, 20, VIEW.height - 196, 356, 178);
+  label(ctx, 'THIS LAP', 40, VIEW.height - 166, 17);
+  value(ctx, lapText(Math.max(0, race.state.time - player.lapStart)), 40, VIEW.height - 128, 30, PALETTE.ink, 'left', true);
+  label(ctx, 'BEST LAP', 202, VIEW.height - 166, 17);
+  value(ctx, player.bestLap === null ? '--:--.--' : lapText(player.bestLap), 202, VIEW.height - 128, 30, PALETTE.accent, 'left', true);
+  gauge(ctx, 40, VIEW.height - 108, 150, 'TYRES', player.tyre, player.tyre < 0.35 ? PALETTE.danger : PALETTE.ok);
+  gauge(ctx, 202, VIEW.height - 108, 150, 'FUEL', player.fuel, player.fuel < 0.2 ? PALETTE.danger : '#5ad1ff');
+  label(ctx, `#${player.team.number} ${player.team.name} · ${player.team.driver}`, 40, VIEW.height - 34, 16, PALETTE.inkDim);
 
   // The lap's own progress, so the frame says how far round the circuit the field is.
   const barW = 380;
@@ -239,17 +264,19 @@ function clockText(seconds) {
   return lapText(seconds);
 }
 
-/** The results board: the flag, the order, the fastest lap and the person's finish. */
-export function drawResults(ctx, race, time) {
+/** The results board: the flag, the race classification, and the championship it feeds. */
+export function drawResults(ctx, race, time, options = {}) {
   const results = race.results();
   const rows = results.standings;
   const player = results.player;
+  const champ = options.championship;
+  const table = options.table;
 
-  ctx.fillStyle = 'rgba(4,10,16,0.55)';
+  ctx.fillStyle = 'rgba(4,10,16,0.38)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 
-  const w = 660;
-  const h = 150 + rows.length * 50 + 66;
+  const w = 1010;
+  const h = 150 + rows.length * 50 + 76;
   const x = VIEW.width / 2 - w / 2;
   const y = VIEW.height / 2 - h / 2;
   panel(ctx, x, y, w, h, 16);
@@ -259,34 +286,58 @@ export function drawResults(ctx, race, time) {
   ctx.roundRect(x, y, w, h, 16);
   ctx.stroke();
 
-  label(ctx, 'CHEQUERED FLAG · MERIDIAN POINT', x + 30, y + 40, 16, PALETTE.accent);
-  value(ctx, player.place === 1 ? 'YOU WIN' : `FINISHED P${player.place}`, x + 30, y + 88, 40);
-  value(ctx, lapText(player.finishTime), x + w - 30, y + 88, 40, PALETTE.ink, 'right', true);
-  label(ctx, 'RACE TIME', x + w - 30, y + 112, 15, PALETTE.inkDim, 'right');
+  const circuitTitle = race.track.circuit.title;
+  label(ctx, `CHEQUERED FLAG · ${circuitTitle} · ROUND ${(options.round ?? 0) + 1} OF ${options.rounds ?? 1}`, x + 30, y + 40, 16, PALETTE.accent);
+  value(ctx, player.place === 1 ? 'YOU WIN' : `FINISHED P${player.place}`, x + 30, y + 88, 38);
+  value(ctx, lapText(player.finishTime), x + 30, y + 118, 22, PALETTE.inkDim, 'left', true);
 
+  // The race classification, on the left.
+  label(ctx, 'RACE CLASSIFICATION', x + 30, y + 152, 14, PALETTE.inkDim);
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
-    const ry = y + 142 + index * 50;
+    const ry = y + 180 + index * 50;
     const me = row.index === 0;
     ctx.fillStyle = me ? 'rgba(255,209,102,0.16)' : 'rgba(255,255,255,0.05)';
     ctx.beginPath();
-    ctx.roundRect(x + 22, ry - 22, w - 44, 42, 6);
+    ctx.roundRect(x + 24, ry - 22, 520, 42, 6);
     ctx.fill();
-    value(ctx, `${index + 1}`, x + 40, ry + 8, 24, me ? PALETTE.accent : PALETTE.inkDim, 'left', true);
+    value(ctx, `${index + 1}`, x + 42, ry + 8, 24, me ? PALETTE.accent : PALETTE.inkDim, 'left', true);
     ctx.fillStyle = row.team.body;
     ctx.beginPath();
-    ctx.roundRect(x + 76, ry - 8, 14, 16, 2);
+    ctx.roundRect(x + 78, ry - 8, 14, 16, 2);
     ctx.fill();
-    value(ctx, row.team.name, x + 104, ry + 8, 21, me ? PALETTE.accent : PALETTE.ink);
-    label(ctx, row.team.driver, x + 300, ry + 8, 15, PALETTE.inkDim);
+    value(ctx, row.team.name, x + 106, ry + 8, 21, me ? PALETTE.accent : PALETTE.ink);
     const best = row.bestLap === null ? '--:--.--' : lapText(row.bestLap);
-    value(ctx, best, x + w - 170, ry + 8, 19, PALETTE.ink, 'right', true);
-    value(ctx, row.finished ? lapText(row.finishTime) : 'ON TRACK', x + w - 40, ry + 8, 19, PALETTE.inkDim, 'right', true);
+    value(ctx, best, x + 400, ry + 8, 18, PALETTE.ink, 'right', true);
+    value(ctx, row.finished ? lapText(row.finishTime) : 'ON TRACK', x + 528, ry + 8, 18, PALETTE.inkDim, 'right', true);
   }
 
-  const fy = y + h - 54;
-  label(ctx, 'BEST LAP OF THE RACE', x + 30, fy, 15, PALETTE.inkDim);
+  // The championship, on the right: what the season looks like after this round.
+  if (table !== undefined) {
+    const tx = x + 600;
+    label(ctx, 'CHAMPIONSHIP', tx, y + 152, 14, PALETTE.inkDim);
+    for (let index = 0; index < table.length; index += 1) {
+      const row = table[index];
+      const ry = y + 180 + index * 50;
+      const me = row.index === 0;
+      ctx.fillStyle = me ? 'rgba(255,209,102,0.14)' : 'rgba(255,255,255,0.04)';
+      ctx.beginPath();
+      ctx.roundRect(tx - 8, ry - 22, 388, 42, 6);
+      ctx.fill();
+      value(ctx, `${index + 1}`, tx + 10, ry + 8, 22, me ? PALETTE.accent : PALETTE.inkDim, 'left', true);
+      ctx.fillStyle = row.team.body;
+      ctx.beginPath();
+      ctx.roundRect(tx + 44, ry - 8, 13, 16, 2);
+      ctx.fill();
+      value(ctx, row.team.name, tx + 70, ry + 8, 19, me ? PALETTE.accent : PALETTE.ink);
+      value(ctx, `${row.points}`, tx + 360, ry + 8, 22, PALETTE.accent, 'right', true);
+      label(ctx, 'PTS', tx + 372, ry + 8, 12, PALETTE.inkDim);
+    }
+  }
+
+  const fy = y + h - 56;
   const fastest = results.fastest;
-  value(ctx, fastest === null ? '--:--.--' : `${lapText(fastest.bestLap)} · ${fastest.team.name}`, x + 30, fy + 26, 22, PALETTE.accent);
-  label(ctx, time % 1 < 0.6 ? 'PRESS SPACE TO RACE AGAIN' : '', x + w - 30, fy + 26, 16, PALETTE.ink, 'right');
+  label(ctx, 'BEST LAP OF THE RACE', x + 30, fy, 14, PALETTE.inkDim);
+  value(ctx, fastest === null ? '--:--.--' : `${lapText(fastest.bestLap)} · ${fastest.team.name}`, x + 30, fy + 26, 21, PALETTE.accent);
+  label(ctx, time % 1 < 0.6 ? 'PRESS SPACE TO CONTINUE' : '', x + w - 30, fy + 26, 16, PALETTE.ink, 'right');
 }

@@ -40,6 +40,14 @@ export function createCar(track, team, index) {
     wobble: 0,
     /** 0 to 1: how deep in another car's slipstream this car is. */
     draft: 0,
+    /** Tyres left, 1 to 0: a worn set has less grip and a longer slide. */
+    tyre: 1,
+    /** Fuel left, 1 to 0: the engine is weaker as the tank empties. */
+    fuel: 1,
+    /** Seconds of drift-boost still to spend, earned by holding a slide. */
+    boost: 0,
+    /** How long the current slide has lasted, and the boost it is building. */
+    slide: 0,
   };
 }
 
@@ -75,7 +83,9 @@ export function stepCar(car, track, input, dt) {
   const onTrack = Math.abs(car.lat) <= surface;
   car.offTrack = !onTrack;
 
-  const grip = input.handbrake ? CAR.gripHandbrake : onTrack ? CAR.gripTrack : CAR.gripGrass;
+  const wet = track.weather === 'rain' ? 0.82 : 1;
+  const wear = 0.72 + 0.28 * car.tyre;
+  const grip = (input.handbrake ? CAR.gripHandbrake : onTrack ? CAR.gripTrack : CAR.gripGrass) * wear * wet;
   const topSpeed = onTrack ? CAR.topSpeed : CAR.topSpeed * 0.58;
 
   // Engine and brakes act along the nose; a car that is already sliding loses some of the pull.
@@ -83,8 +93,27 @@ export function stepCar(car, track, input, dt) {
   const traction = 1 - Math.min(0.55, Math.abs(lateral) / 260);
   if (input.throttle > 0 && speed < topSpeed) {
     const headroom = Math.max(0, 1 - Math.max(0, speed) / topSpeed);
-    speed += CAR.accel * input.throttle * traction * headroom * dt;
+    // An empty tank and a worn set of tyres both bite into what the engine can put down.
+    const power = (0.82 + 0.18 * car.fuel) * (0.9 + 0.1 * car.tyre);
+    speed += CAR.accel * input.throttle * traction * headroom * power * dt;
   }
+  // Drift boost: a long, held slide pays back as a shove out of the corner.
+  if (Math.abs(lateral) > CAR.driftSlip * 1.1 && Math.abs(speed) > 150) {
+    car.slide = Math.min(2, car.slide + dt);
+    if (car.slide > 0.65 && car.boost <= 0) {
+      car.boost = 1.15;
+      car.slide = 0;
+    }
+  } else {
+    car.slide = Math.max(0, car.slide - dt * 2);
+  }
+  if (car.boost > 0) {
+    car.boost = Math.max(0, car.boost - dt);
+    speed += CAR.draftPush * 1.5 * dt;
+  }
+  // Fuel burns with throttle; tyres wear with slip and with speed through a corner.
+  car.fuel = Math.max(0, car.fuel - input.throttle * (0.0052 + 0.0022 * (1 - car.fuel)) * dt);
+  car.tyre = Math.max(0, car.tyre - (0.0052 + Math.min(0.012, Math.abs(lateral) / 9000)) * dt);
   if (input.brake > 0) {
     if (speed > 0) speed = Math.max(0, speed - CAR.brake * input.brake * dt);
     else speed = Math.max(-CAR.reverse, speed - CAR.reverse * input.brake * dt);

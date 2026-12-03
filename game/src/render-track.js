@@ -1,28 +1,19 @@
-// The painter for everything that is not a car: the sea, the cape, the circuit's surface and kerbs,
-// the start gantry, the grandstand, the lighthouse, the tyre stacks and the palms. It draws in world
-// coordinates and lets the camera place the view, so a wide overview and a chase frame are the same
-// drawing at two zooms.
+// The painter for everything that is not a car: the world under the road, the road itself with its
+// kerbs and its white edge lines, the start gantry and the start/finish band, and the scenery the
+// circuit hangs its corners on. It draws in world coordinates and lets the camera place the view, so
+// a wide overview and a chase frame are the same drawing at two zooms.
 
-import { CAR, PALETTE, TRACK, WORLD } from './config.js';
-
-/** The cape the circuit runs on: a rounded, wave-edged landmass inside the map. */
-function capePath() {
-  const cx = WORLD.width / 2;
-  const cy = (WORLD.height + 260) / 2;
-  const rx = 930;
-  const ry = 520;
-  const path = new Path2D();
-  for (let index = 0; index <= 96; index += 1) {
-    const a = (index / 96) * Math.PI * 2;
-    const wobble = 1 + Math.sin(a * 5.1) * 0.022 + Math.sin(a * 9.7 + 1.3) * 0.014;
-    const x = cx + Math.cos(a) * rx * wobble;
-    const y = cy + Math.sin(a) * ry * wobble;
-    if (index === 0) path.moveTo(x, y);
-    else path.lineTo(x, y);
-  }
-  path.closePath();
-  return path;
-}
+import { CAR, TRACK } from './config.js';
+import { themeFor } from './theme.js';
+import {
+  cityBlocks,
+  clearOfRoad,
+  mesaShapes,
+  paintCanyonGround,
+  paintCityGround,
+  paintCoastGround,
+  propsFor,
+} from './render-worlds.js';
 
 /** The road's centre line as one closed path, built once and stroked at several widths. */
 function roadPath(track) {
@@ -32,64 +23,6 @@ function roadPath(track) {
   for (let index = 1; index < n; index += 1) path.lineTo(x[index], y[index]);
   path.closePath();
   return path;
-}
-
-/** A point `lat` metres off the road at distance `s`, and the road's heading there. */
-function offsetPoint(track, s, lat) {
-  return track.pointAt(s, lat);
-}
-
-/** Small scenic furniture, placed off the road from the track's own samples, never on it. */
-function scenery(track, random) {
-  const items = [];
-  const push = (kind, s, lat, extra = {}) => items.push({ kind, ...offsetPoint(track, s, lat), ...extra });
-  const n = track.points.n;
-  const len = track.length;
-
-  // Grandstand on the outside of the start straight, the pit wall on the inside.
-  push('grandstand', 40, -TRACK.width / 2 - 46, { length: 240 });
-  push('pits', 30, TRACK.width / 2 + 44, { length: 210 });
-  push('grandstand', len - 260, -TRACK.width / 2 - 50, { length: 150 });
-  push('billboard', 150, -TRACK.width / 2 - 62, { title: 'SOLSTICE STRAIT', subtitle: 'GRAND PRIX · MERIDIAN POINT' });
-
-  // The lighthouse above the hairpin, on the outside of the corner.
-  push('lighthouse', len * 0.30, -TRACK.width / 2 - 78);
-
-  // Tyre stacks and marker boards at the corners the renderer names.
-  const corners = [0.13, 0.245, 0.33, 0.46, 0.6, 0.72, 0.84, 0.93];
-  for (let index = 0; index < corners.length; index += 1) {
-    const s = corners[index] * len;
-    const side = index % 2 === 0 ? -1 : 1;
-    push('tyres', s, side * (TRACK.width / 2 + 20));
-    push('board', s + 26, side * (TRACK.width / 2 + 30), { label: String(index + 1), flip: side < 0 });
-  }
-
-  // Palms and scrub around the cape, only where there is grass and no road.
-  let placed = 0;
-  for (let attempt = 0; attempt < 400 && placed < 54; attempt += 1) {
-    const at = push('palm', random() * len, (random() < 0.5 ? -1 : 1) * (TRACK.width / 2 + 34 + random() * 190));
-    const hit = track.project(at.x, at.y);
-    if (Math.abs(hit.lat) < TRACK.width / 2 + 30) {
-      items.pop();
-      continue;
-    }
-    placed += 1;
-  }
-
-  // A little marina off the south-east shore, drawn in the sea by the painter.
-  for (let index = 0; index < 5; index += 1) {
-    items.push({ kind: 'boat', x: 1960 + random() * 90, y: 560 + index * 96 + random() * 30, heading: random() * 0.6 - 0.3 });
-  }
-  // And one small lake inland, well clear of the road.
-  items.push({ kind: 'lake', x: 726, y: 980, rx: 92, ry: 58 });
-
-  // A few numbered markers along the grass, so a lap reads as a sequence of corners.
-  for (let index = 0; index < 4; index += 1) {
-    const s = (index / 4) * len + len * 0.06;
-    const p = track.pointAt(s, -(TRACK.width / 2 + 54));
-    items.push({ kind: 'sector', x: p.x, y: p.y, label: `S${index + 1}` });
-  }
-  return items;
 }
 
 /** The white edge line either side of the racing surface, painted just inside the kerb. */
@@ -106,128 +39,71 @@ function edgePath(track, lat) {
 }
 
 export function createTrackPainter(track, random) {
+  const theme = themeFor(track.theme);
+  const world = track.theme;
   const road = roadPath(track);
-  const cape = capePath();
-  const props = scenery(track, random);
   const edgeLeft = edgePath(track, -(TRACK.width / 2 - 3));
   const edgeRight = edgePath(track, TRACK.width / 2 - 3);
+  const props = propsFor(track, random, world);
+  const blocks = world === 'city' ? cityBlocks(track, random) : [];
+  const mesas = world === 'canyon' ? mesaShapes(track, random) : [];
   const { x, y, n } = track.points;
 
-  /** A soft drop shadow under the road, so the surface sits on the grass rather than floating. */
-  function paintSea(ctx, camera) {
-    const grad = ctx.createLinearGradient(0, camera.top, 0, camera.top + camera.height);
-    grad.addColorStop(0, PALETTE.seaDeep);
-    grad.addColorStop(0.55, PALETTE.sea);
-    grad.addColorStop(1, PALETTE.seaShallow);
-    ctx.fillStyle = grad;
-    ctx.fillRect(camera.left, camera.top, camera.width, camera.height);
-
-    // Long swells: a few pale lines that read as water at any zoom.
-    ctx.strokeStyle = 'rgba(143,216,232,0.16)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let index = 0; index < 26; index += 1) {
-      const wy = 300 + index * 46;
-      const wobble = Math.sin(index * 1.7) * 18;
-      ctx.moveTo(40 + wobble, wy);
-      ctx.bezierCurveTo(500, wy - 8, 1400, wy + 10, 2180, wy - 6);
-    }
-    ctx.stroke();
+  /** The ground each world stands on: sea and grass, city blocks, or rock and scrub. */
+  function paintGround(ctx, camera) {
+    if (world === 'city') paintCityGround(ctx, camera, theme, blocks);
+    else if (world === 'canyon') paintCanyonGround(ctx, camera, theme, mesas, random, track);
+    else paintCoastGround(ctx, camera, theme);
   }
 
-  function paintCape(ctx) {
-    // Sand, then grass inset from the shore, then a paler rim of surf.
-    ctx.save();
-    ctx.fillStyle = PALETTE.sand;
-    ctx.fill(cape);
-    ctx.strokeStyle = PALETTE.grass;
-    ctx.lineWidth = 46;
-    ctx.stroke(cape);
-    ctx.clip(cape);
-
-    ctx.fillStyle = PALETTE.grass;
-    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-
-    // Mown bands, so the infield is not one flat green.
-    ctx.fillStyle = PALETTE.grassDark;
-    ctx.globalAlpha = 0.55;
-    for (let band = -2; band < 16; band += 1) {
-      const bx = -200 + band * 170;
-      ctx.beginPath();
-      ctx.moveTo(bx, 200);
-      ctx.lineTo(bx + 84, 200);
-      ctx.lineTo(bx - 160, 1400);
-      ctx.lineTo(bx - 244, 1400);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.globalAlpha = 0.3;
-    ctx.fillStyle = PALETTE.grassLight;
-    for (let band = -1; band < 12; band += 1) {
-      const bx = 120 + band * 232;
-      ctx.beginPath();
-      ctx.moveTo(bx, 200);
-      ctx.lineTo(bx + 40, 200);
-      ctx.lineTo(bx - 220, 1400);
-      ctx.lineTo(bx - 260, 1400);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    ctx.restore();
-
-    // Surf: two pale lines following the shore.
-    ctx.save();
-    ctx.strokeStyle = 'rgba(226,247,255,0.5)';
-    ctx.lineWidth = 3;
-    ctx.stroke(cape);
-    ctx.strokeStyle = 'rgba(143,216,232,0.35)';
-    ctx.lineWidth = 9;
-    ctx.stroke(cape);
-    ctx.restore();
-  }
-
+  /** The road: run-off, kerb band, asphalt, edge lines, and the chequered start band. */
   function paintSurface(ctx) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    // The run-off each side, then the kerb band, then the asphalt.
-    ctx.strokeStyle = PALETTE.runOff;
+    ctx.strokeStyle = theme.runOff;
     ctx.lineWidth = TRACK.width + TRACK.kerb * 2 + 30;
     ctx.stroke(road);
 
-    ctx.strokeStyle = PALETTE.kerbRed;
+    ctx.strokeStyle = theme.kerbA;
     ctx.lineWidth = TRACK.width + TRACK.kerb * 2;
     ctx.stroke(road);
-    ctx.strokeStyle = PALETTE.kerbWhite;
+    ctx.strokeStyle = theme.kerbB;
     ctx.setLineDash([30, 30]);
     ctx.stroke(road);
     ctx.setLineDash([]);
 
-    ctx.strokeStyle = PALETTE.asphaltEdge;
+    ctx.strokeStyle = theme.asphaltEdge;
     ctx.lineWidth = TRACK.width + 6;
     ctx.stroke(road);
-    ctx.strokeStyle = PALETTE.asphalt;
+    ctx.strokeStyle = theme.asphalt;
     ctx.lineWidth = TRACK.width;
     ctx.stroke(road);
 
-    // The white edge lines each side of the surface, and the start/finish band.
-    ctx.strokeStyle = 'rgba(246,247,249,0.62)';
+    // A wet surface holds the light: a pale sheen down the middle of the racing surface.
+    if (theme.wet) {
+      ctx.strokeStyle = 'rgba(170,205,255,0.10)';
+      ctx.lineWidth = TRACK.width * 0.62;
+      ctx.stroke(road);
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = TRACK.width * 0.24;
+      ctx.stroke(road);
+    }
+
+    ctx.strokeStyle = theme.line;
     ctx.lineWidth = 2.6;
     ctx.stroke(edgeLeft);
     ctx.stroke(edgeRight);
     paintStartLine(ctx);
   }
 
+  /** The start/finish band: a chequer square across the road at s = 0. */
   function paintStartLine(ctx) {
     const cols = 10;
     const cell = TRACK.width / cols;
-    const rows = 2;
-    for (let row = 0; row < rows; row += 1) {
+    for (let row = 0; row < 2; row += 1) {
       for (let col = 0; col < cols; col += 1) {
-        const s = 2 + row * (cell + 1);
-        const lat = -TRACK.width / 2 + col * cell;
-        const p = offsetPoint(track, s, lat);
+        const p = track.pointAt(2 + row * (cell + 1), -TRACK.width / 2 + col * cell);
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.heading);
@@ -240,8 +116,8 @@ export function createTrackPainter(track, random) {
 
   function paintProps(ctx, camera, time) {
     for (const item of props) {
-      if (item.x < camera.left - 260 || item.x > camera.left + camera.width + 260) continue;
-      if (item.y < camera.top - 260 || item.y > camera.top + camera.height + 260) continue;
+      if (item.x < camera.left - 300 || item.x > camera.left + camera.width + 300) continue;
+      if (item.y < camera.top - 300 || item.y > camera.top + camera.height + 300) continue;
       ctx.save();
       ctx.translate(item.x, item.y);
       ctx.rotate(item.heading ?? 0);
@@ -264,9 +140,6 @@ export function createTrackPainter(track, random) {
         case 'palm':
           paintPalm(ctx);
           break;
-        case 'billboard':
-          paintBillboard(ctx, item);
-          break;
         case 'boat':
           paintBoat(ctx);
           break;
@@ -275,6 +148,18 @@ export function createTrackPainter(track, random) {
           break;
         case 'sector':
           paintSector(ctx, item);
+          break;
+        case 'billboard':
+          paintBillboard(ctx, item);
+          break;
+        case 'streetlight':
+          paintStreetlight(ctx, time);
+          break;
+        case 'neon':
+          paintNeon(ctx, item, time);
+          break;
+        case 'cactus':
+          paintCactus(ctx);
           break;
         default:
           break;
@@ -292,50 +177,24 @@ export function createTrackPainter(track, random) {
     ctx.fillRect(-half, 0, item.length ?? 180, 44);
     ctx.fillStyle = '#b9c1ca';
     for (let seat = 0; seat < 5; seat += 1) ctx.fillRect(-half + 4, 6 + seat * 8, (item.length ?? 180) - 8, 4);
-    // Heads in the crowd: two rows of dots, deterministic from the index.
     for (let head = 0; head < 26; head += 1) {
       const hx = -half + 8 + head * ((item.length ?? 180) - 16) / 25;
       const hy = 12 + (head % 2) * 16;
-      ctx.fillStyle = head % 3 === 0 ? PALETTE.crowd : head % 3 === 1 ? '#e8b48a' : '#f0e0c8';
+      ctx.fillStyle = head % 3 === 0 ? '#f6d8a0' : head % 3 === 1 ? '#e8b48a' : '#f0e0c8';
       ctx.beginPath();
       ctx.arc(hx, hy, 3.1, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = '#8b949e';
+    ctx.strokeStyle = theme.night ? 'rgba(180,200,240,0.5)' : '#8b949e';
     ctx.lineWidth = 2;
     ctx.strokeRect(-half, 0, item.length ?? 180, 44);
   }
 
-  /** A trackside board big enough to name the circuit in a shrunk screenshot. */
-  function paintBillboard(ctx, item) {
-    const w = 330;
-    const h = 96;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(-w / 2 + 8, -h / 2 + 10, w, h);
-    // Two posts into the grass, then the board's own face.
-    ctx.fillStyle = '#6b7280';
-    ctx.fillRect(-w / 2 + 26, h / 2 - 6, 8, 26);
-    ctx.fillRect(w / 2 - 34, h / 2 - 6, 8, 26);
-    ctx.fillStyle = '#0f1a24';
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.strokeStyle = PALETTE.accent;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-w / 2, -h / 2, w, h);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.font = '700 34px "Trebuchet MS", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(item.title ?? '', 0, -10);
-    ctx.fillStyle = PALETTE.accent;
-    ctx.font = '700 15px "Trebuchet MS", sans-serif';
-    ctx.fillText(item.subtitle ?? '', 0, 26);
-  }
-
   function paintPits(ctx, item) {
     const half = (item.length ?? 180) / 2;
-    ctx.fillStyle = '#2b3b4a';
+    ctx.fillStyle = theme.night ? '#1b2436' : '#2b3b4a';
     ctx.fillRect(-half, -14, item.length ?? 180, 28);
-    ctx.fillStyle = '#f2c94c';
+    ctx.fillStyle = theme.night ? '#7ef0ff' : '#f2c94c';
     ctx.fillRect(-half + 4, -11, (item.length ?? 180) - 8, 5);
     ctx.fillStyle = '#0e151d';
     for (let bay = 0; bay < 6; bay += 1) ctx.fillRect(-half + 10 + bay * 30, -3, 18, 15);
@@ -350,7 +209,7 @@ export function createTrackPainter(track, random) {
     ctx.beginPath();
     ctx.arc(0, 0, 17, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = PALETTE.kerbRed;
+    ctx.fillStyle = '#d63a2f';
     ctx.beginPath();
     ctx.arc(0, 0, 17, 0.5, 1.5);
     ctx.arc(0, 0, 11, 1.5, 0.5, true);
@@ -359,7 +218,6 @@ export function createTrackPainter(track, random) {
     ctx.beginPath();
     ctx.arc(0, 0, 6, 0, Math.PI * 2);
     ctx.fill();
-    // The beam sweeps once a rotation, slow enough to catch in a still.
     const a = (time * 0.5) % (Math.PI * 2);
     const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, 120);
     grad.addColorStop(0, 'rgba(255,214,110,0.5)');
@@ -376,7 +234,7 @@ export function createTrackPainter(track, random) {
     for (let index = 0; index < 4; index += 1) {
       const tx = (index % 2) * 15;
       const ty = Math.floor(index / 2) * 15;
-      ctx.fillStyle = PALETTE.tyre;
+      ctx.fillStyle = '#15181d';
       ctx.beginPath();
       ctx.arc(tx, ty, 7, 0, Math.PI * 2);
       ctx.fill();
@@ -389,18 +247,40 @@ export function createTrackPainter(track, random) {
   function paintBoard(ctx, item) {
     ctx.fillStyle = '#101a24';
     ctx.fillRect(-11, -9, 22, 18);
-    ctx.strokeStyle = PALETTE.accent;
+    ctx.strokeStyle = theme.wet ? '#7ef0ff' : '#ffd166';
     ctx.lineWidth = 1.6;
     ctx.strokeRect(-11, -9, 22, 18);
-    ctx.fillStyle = PALETTE.accent;
+    ctx.fillStyle = theme.wet ? '#7ef0ff' : '#ffd166';
     ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(item.label ?? '', 0, 1);
   }
 
+  function paintBillboard(ctx, item) {
+    const w = 330;
+    const h = 96;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(-w / 2 + 8, -h / 2 + 10, w, h);
+    ctx.fillStyle = '#6b7280';
+    ctx.fillRect(-w / 2 + 26, h / 2 - 6, 8, 26);
+    ctx.fillRect(w / 2 - 34, h / 2 - 6, 8, 26);
+    ctx.fillStyle = '#0f1a24';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = theme.night ? '#7ef0ff' : '#ffd166';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = '#f7fafc';
+    ctx.font = '700 34px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(item.title ?? '', 0, -10);
+    ctx.fillStyle = theme.night ? '#7ef0ff' : '#ffd166';
+    ctx.font = '700 15px "Trebuchet MS", sans-serif';
+    ctx.fillText(item.subtitle ?? '', 0, 26);
+  }
+
   function paintPalm(ctx) {
-    // A slim trunk and six fronds thrown out from its top: a palm, not a bush, even at a glance.
     ctx.fillStyle = 'rgba(0,0,0,0.26)';
     ctx.beginPath();
     ctx.ellipse(6, 7, 15, 8, 0, 0, Math.PI * 2);
@@ -449,8 +329,8 @@ export function createTrackPainter(track, random) {
 
   function paintLake(ctx, item) {
     const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, item.rx);
-    grad.addColorStop(0, PALETTE.seaShallow);
-    grad.addColorStop(1, PALETTE.seaDeep);
+    grad.addColorStop(0, theme.seaShallow);
+    grad.addColorStop(1, theme.seaDeep);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.ellipse(0, 0, item.rx, item.ry, 0.2, 0, Math.PI * 2);
@@ -465,17 +345,82 @@ export function createTrackPainter(track, random) {
     ctx.beginPath();
     ctx.arc(0, 0, 13, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = PALETTE.inkDim;
+    ctx.fillStyle = theme.night ? '#9fb6d0' : '#9fb0bd';
     ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(item.label, 0, 1);
   }
 
-  /** The start gantry: two posts, a beam with the circuit's name, and the five starting lights. */
+  /** A streetlight: a pool of cold light on the pavement, and a head that glows at night. */
+  function paintStreetlight(ctx, time) {
+    const flicker = 0.92 + Math.sin(time * 3 + (x[0] % 7)) * 0.03;
+    const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 132);
+    grad.addColorStop(0, `rgba(180,215,255,${0.42 * flicker})`);
+    grad.addColorStop(1, 'rgba(120,170,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 132, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2b3346';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cfe4ff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** A neon sign on the blocks beside the circuit: a glowing bar with its word on it. */
+  function paintNeon(ctx, item, time) {
+    const pulse = 0.75 + Math.sin(time * 2.2) * 0.25;
+    const w = 160;
+    const h = 44;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(-w / 2 + 6, -h / 2 + 8, w, h);
+    ctx.fillStyle = '#0a0f18';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = item.tint ?? '#ff2f7d';
+    ctx.globalAlpha = 0.55 + 0.45 * pulse;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = item.tint ?? '#ff2f7d';
+    ctx.font = '700 24px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(item.text ?? '', 0, 1);
+    ctx.globalAlpha = 1;
+  }
+
+  function paintCactus(ctx) {
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(5, 6, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3f6b3a';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.lineTo(0, -14);
+    ctx.moveTo(0, -6);
+    ctx.lineTo(-8, -10);
+    ctx.moveTo(0, -10);
+    ctx.lineTo(7, -14);
+    ctx.stroke();
+    ctx.strokeStyle = '#54893f';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.lineTo(0, -14);
+    ctx.stroke();
+  }
+
+  /** The start gantry: two posts and a beam with the five starting lights on it. */
   function paintGantry(ctx, time) {
-    const left = offsetPoint(track, 6, -TRACK.width / 2 - 16);
-    const right = offsetPoint(track, 6, TRACK.width / 2 + 16);
+    const left = track.pointAt(6, -TRACK.width / 2 - 16);
+    const right = track.pointAt(6, TRACK.width / 2 + 16);
     ctx.save();
     ctx.translate(left.x, left.y);
     ctx.rotate(left.heading);
@@ -485,36 +430,31 @@ export function createTrackPainter(track, random) {
     ctx.fillRect(span - 4, -4, 8, 8);
     ctx.fillStyle = '#0f1a24';
     ctx.fillRect(-6, 0, span + 12, 20);
-    ctx.strokeStyle = PALETTE.accent;
+    ctx.strokeStyle = theme.night ? '#7ef0ff' : '#ffd166';
     ctx.lineWidth = 2;
     ctx.strokeRect(-6, 0, span + 12, 20);
     for (let bulb = 0; bulb < 5; bulb += 1) {
       ctx.beginPath();
       ctx.arc(span / 2 - 24 + bulb * 12, 10, 3.4, 0, Math.PI * 2);
-      ctx.fillStyle = bulb < 3 ? '#ff2b1d' : 'rgba(255,255,255,0.25)';
+      ctx.fillStyle = bulb < 5 ? '#ff2b1d' : 'rgba(255,255,255,0.25)';
       ctx.fill();
     }
     ctx.restore();
+    void time;
   }
 
   return {
+    theme,
+    world,
     road,
-    cape,
     props,
     draw(ctx, camera, time) {
-      paintSea(ctx, camera);
-      paintCape(ctx);
+      paintGround(ctx, camera);
       paintSurface(ctx);
       paintProps(ctx, camera, time);
     },
-    /** Only the flat ground, for a camera that is looking at a corner of the map. */
-    drawGround(ctx, camera, time) {
-      paintSea(ctx, camera);
-      paintCape(ctx);
-      paintSurface(ctx);
-      paintProps(ctx, camera, time);
-    },
-    bounds: { minX: 40, minY: 280, maxX: 2160, maxY: 1340 },
+    bounds: track.bounds,
+    hasClearOfRoad: clearOfRoad,
   };
 }
 

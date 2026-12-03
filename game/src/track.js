@@ -3,37 +3,7 @@
 // Everything else in the game asks this file "where is the road" instead of knowing a shape.
 
 import { CAR, TRACK, WORLD } from './config.js';
-
-// The circuit's corners in order, as points on the map: the long start straight along the south
-// shore, the fast right at Turn 1, the climb to the lighthouse, the tight Lighthouse hairpin, the
-// esses back through the middle of the cape, the sweeping left at Windward, and the north shore
-// home. The lap starts and ends at the pit straight's line.
-const CONTROL = [
-  [1150, 1202], // start/finish line, on the pit straight
-  [1410, 1160], // Turn 1: a fast right onto the climb
-  [1660, 1040],
-  [1800, 856],
-  [1812, 664],
-  [1742, 500], // Turn 3: the approach to the lighthouse
-  [1608, 404],
-  [1452, 418], // Lighthouse hairpin
-  [1360, 528],
-  [1330, 668], // the esses
-  [1218, 748],
-  [1080, 716],
-  [944, 772],
-  [806, 742], // the chicane through the cape's middle
-  [668, 648],
-  [524, 520], // Windward: the long left sweeper
-  [344, 468],
-  [196, 548],
-  [158, 716],
-  [186, 900], // south-west hairpin
-  [212, 1064],
-  [300, 1196],
-  [700, 1214],
-  [1090, 1206],
-];
+import { circuitById } from './circuits.js';
 
 /** One Catmull-Rom span between p1 and p2, given their neighbours. */
 function span(p0, p1, p2, p3, t) {
@@ -99,8 +69,9 @@ function smooth(values, window) {
   return out;
 }
 
-export function createTrack() {
-  const { points, step, total } = resample(denseLoop(CONTROL, 24), TRACK.spacing);
+export function createTrack(circuitId = 'meridian') {
+  const circuit = circuitById(circuitId);
+  const { points, step, total } = resample(denseLoop(circuit.points, 24), TRACK.spacing);
   const n = points.length;
 
   const x = new Float64Array(n);
@@ -168,6 +139,19 @@ export function createTrack() {
     }
   }
   profile = smooth(profile, 2);
+
+  // The box the overview camera frames: the corners' own extent, with room for the run-off.
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let index = 0; index < n; index += 1) {
+    minX = Math.min(minX, x[index]);
+    minY = Math.min(minY, y[index]);
+    maxX = Math.max(maxX, x[index]);
+    maxY = Math.max(maxY, y[index]);
+  }
+  const bounds = { minX: minX - 92, minY: minY - 96, maxX: maxX + 92, maxY: maxY + 96 };
 
   // A coarse bucket grid, so "which sample is nearest this car" is a handful of comparisons.
   const CELL = 90;
@@ -279,8 +263,10 @@ export function createTrack() {
     heading,
     normal: { x: nx, y: ny },
     tangent: { x: tx, y: ty },
-    control: CONTROL,
-    bounds: { minX: 100, minY: 340, maxX: 1880, maxY: 1260 },
+    circuit,
+    theme: circuit.world,
+    weather: circuit.weather,
+    bounds,
     world: WORLD,
   };
 }

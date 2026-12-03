@@ -1,16 +1,20 @@
-// Boot, the one loop, and the screens: title, race, paused, results. The world advances in fixed
-// steps whatever the display does, the camera decides what is in shot, and the renderer paints what
-// is there. ?seed= fixes the field's moods; ?shot=<scene> stages a screenshot instead of playing.
+// Boot, the one loop, and the screens: title, race, paused, results — three races to a championship.
+// The world advances in fixed steps whatever the display does, the camera decides what is in shot,
+// and the renderer paints what is there. ?seed= fixes the field's moods and the scenery;
+// ?shot=<scene> stages a screenshot instead of playing.
 
 import { BEST_KEY, PALETTE, STEP, VIEW, WORLD } from './config.js';
 import { createRandom, hashSeed } from './random.js';
 import { createTrack } from './track.js';
-import { createRace, PHASE_DONE, PHASE_GRID, PHASE_RACING } from './race.js';
+import { createRace, PHASE_DONE, PHASE_GRID } from './race.js';
 import { createTrackPainter } from './render-track.js';
+import { createWeather } from './render-weather.js';
 import { createEffects, createMarkLayer, drawField } from './render-cars.js';
-import { createCamera, applyCamera, frameChase, frameOverview } from './camera.js';
-import { drawHud, drawLights, drawResults } from './hud.js';
+import { createCamera, applyCamera, frameOverview } from './camera.js';
+import { drawHud, drawResults } from './hud.js';
 import { poseScene } from './shots.js';
+import { ROUNDS, ROUND_CIRCUITS, createChampionship, awardRound, championshipTable } from './championship.js';
+import { TEAMS } from './config.js';
 
 const MAX_FRAME = 0.2;
 
@@ -24,17 +28,38 @@ const stage = document.getElementById('stage');
 const status = document.getElementById('status');
 const ctx = canvas.getContext('2d');
 
-const track = createTrack();
-const painter = createTrackPainter(track, createRandom(seed ^ 0x5eed));
 const marks = createMarkLayer(WORLD.width, WORLD.height);
 const effects = createEffects(createRandom(seed ^ 0xa11ce));
-const race = createRace(track, seed);
-let framed = race;
 const camera = createCamera();
+const championship = createChampionship();
+
+let round = 0;
+let track = createTrack();
+let painter = createTrackPainter(track, createRandom(seed ^ 0x5eed));
+let weather = createWeather(track.weather);
+let race = createRace(track, seed);
+let framed = race;
+let awarded = false;
+
+/** A round is a circuit, its picture, its weather and its race — all replaced together. */
+function loadRound(index) {
+  round = index;
+  track = createTrack(roundCircuit(index));
+  painter = createTrackPainter(track, createRandom(seed ^ (0x5eed + index * 7919)));
+  weather = createWeather(track.weather);
+  race = createRace(track, seed + index * 101);
+  framed = race;
+  awarded = false;
+  marks.clear();
+  camera.zoom = 0.6;
+}
+
+
+function roundCircuit(index) {
+  return ROUND_CIRCUITS[index % ROUNDS];
+}
 
 function layOut() {
-  // The frame is always the logical size: the canvas is letterboxed into the window, so a capture at
-  // 1280x720 and a player's window show the same picture, only bigger.
   const scale = Math.min(window.innerWidth / VIEW.width, window.innerHeight / VIEW.height);
   const w = Math.round(VIEW.width * scale);
   const h = Math.round(VIEW.height * scale);
@@ -50,7 +75,7 @@ function layOut() {
   }
 }
 
-/** Paint one frame: the world through the camera, then the interface over it. */
+/** Paint one frame: the world through the camera, the weather over it, then the interface. */
 function paint(screen, time) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#05090d';
@@ -61,55 +86,64 @@ function paint(screen, time) {
   painter.draw(ctx, camera, time);
   marks.draw(ctx);
   effects.draw(ctx);
-  drawField(ctx, framed, time);
+  drawField(ctx, framed, time, { night: painter.theme.night });
+  weather.spray(ctx, framed.cars);
   ctx.restore();
 
+  weather.draw(ctx, time);
+
   if (screen === 'title') drawTitle(time);
-  else if (screen === 'results') drawResults(ctx, framed, time);
-  else drawHud(ctx, framed, { time });
+  else if (screen === 'results') {
+    drawResults(ctx, framed, time, {
+      round,
+      rounds: ROUNDS,
+      championship,
+      table: championshipTable(championship, TEAMS),
+    });
+  } else drawHud(ctx, framed, { time, round, rounds: ROUNDS, weather: framed.track.weather });
   if (screen === 'paused') drawPaused();
 }
 
 function drawTitle(time) {
   const g = ctx.createLinearGradient(0, 0, 0, VIEW.height);
-  g.addColorStop(0, 'rgba(4,10,16,0.86)');
-  g.addColorStop(0.55, 'rgba(4,10,16,0.35)');
-  g.addColorStop(1, 'rgba(4,10,16,0.9)');
+  g.addColorStop(0, 'rgba(4,10,16,0.88)');
+  g.addColorStop(0.5, 'rgba(4,10,16,0.30)');
+  g.addColorStop(1, 'rgba(4,10,16,0.92)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = PALETTE.accent;
   ctx.font = '700 16px "Trebuchet MS", sans-serif';
-  ctx.fillText('MERIDIAN POINT · 3 LAPS · 6 CARS', VIEW.width / 2, 214);
+  ctx.fillText(`CHAMPIONSHIP · ${ROUNDS} ROUNDS · 6 CARS · ${track.weather.toUpperCase()}`, VIEW.width / 2, 200);
 
   ctx.fillStyle = PALETTE.ink;
-  ctx.font = '700 82px "Trebuchet MS", sans-serif';
-  ctx.fillText('SOLSTICE STRAIT', VIEW.width / 2, 296);
+  ctx.font = '700 74px "Trebuchet MS", sans-serif';
+  ctx.fillText('SOLSTICE STRAIT', VIEW.width / 2, 278);
 
-  ctx.font = '700 40px "Trebuchet MS", sans-serif';
+  ctx.font = '700 34px "Trebuchet MS", sans-serif';
   ctx.fillStyle = PALETTE.accent;
-  ctx.fillText('GRAND PRIX', VIEW.width / 2, 344);
+  ctx.fillText('GRAND PRIX', VIEW.width / 2, 322);
 
   ctx.font = '400 17px "Trebuchet MS", sans-serif';
   ctx.fillStyle = PALETTE.inkDim;
-  ctx.fillText('A circuit along the cape: brake early for the lighthouse hairpin,', VIEW.width / 2, 392);
-  ctx.fillText('run wide and the grass will cost you the pack.', VIEW.width / 2, 416);
+  ctx.fillText(`ROUND 1 · ${track.circuit.title} — brake early, drift the hairpins, draft the leader`, VIEW.width / 2, 366);
+  ctx.fillText('Tyres wear and fuel burns over the three races: a tidy line wins the championship.', VIEW.width / 2, 392);
 
   const pulse = 0.55 + 0.45 * Math.sin(time * 3);
   ctx.globalAlpha = pulse;
   ctx.fillStyle = PALETTE.ink;
   ctx.font = '700 22px "Trebuchet MS", sans-serif';
-  ctx.fillText('PRESS SPACE OR CLICK TO RACE', VIEW.width / 2, 486);
+  ctx.fillText('PRESS SPACE OR CLICK TO RACE', VIEW.width / 2, 462);
   ctx.globalAlpha = 1;
 
   ctx.font = '400 14px "Trebuchet MS", sans-serif';
   ctx.fillStyle = PALETTE.inkDim;
-  ctx.fillText('↑ / W throttle    ↓ / S brake    ← → / A D steer    SPACE handbrake    P pause    R restart', VIEW.width / 2, 552);
+  ctx.fillText('↑ / W throttle    ↓ / S brake    ← → / A D steer    SPACE handbrake    P pause    R restart', VIEW.width / 2, 528);
   const best = readBest();
   if (best !== null) {
     ctx.fillStyle = PALETTE.accent;
-    ctx.fillText(`YOUR BEST LAP HERE: ${lapClock(best)}`, VIEW.width / 2, 582);
+    ctx.fillText(`YOUR BEST LAP HERE: ${lapClock(best)}`, VIEW.width / 2, 556);
   }
   ctx.textAlign = 'left';
 }
@@ -123,7 +157,7 @@ function drawPaused() {
   ctx.fillText('PAUSED', VIEW.width / 2, VIEW.height / 2);
   ctx.font = '400 16px "Trebuchet MS", sans-serif';
   ctx.fillStyle = PALETTE.inkDim;
-  ctx.fillText('P or ESC to resume · R to restart', VIEW.width / 2, VIEW.height / 2 + 34);
+  ctx.fillText('P or ESC to resume · R to restart the round', VIEW.width / 2, VIEW.height / 2 + 34);
   ctx.textAlign = 'left';
 }
 
@@ -156,6 +190,7 @@ const keys = new Set();
 let pointerSteer = 0;
 let pointerDown = false;
 let confirmWanted = false;
+let screen = 'title';
 
 function onKey(event, down) {
   const code = event.code;
@@ -166,16 +201,10 @@ function onKey(event, down) {
   } else {
     keys.delete(code);
   }
-  keyScreen(code, down);
-}
-
-function keyScreen(code, down) {
   if (!down) return;
-  if (code === 'KeyR') startRace();
-  if (code === 'KeyP' || code === 'Escape') togglePause();
+  if (code === 'KeyR') startRound(round);
+  if (code === 'KeyP') togglePause();
 }
-
-let screen = 'title';
 
 function togglePause() {
   if (screen === 'race') {
@@ -191,12 +220,10 @@ function announce(message) {
   status.textContent = message;
 }
 
-function startRace() {
-  marks.clear();
-  race.reset();
+function startRound(index) {
+  loadRound(index);
   screen = 'race';
-  camera.zoom = 1.5;
-  announce('Race started. Three laps.');
+  announce(`Round ${index + 1}: ${track.circuit.title}.`);
 }
 
 function playerInput() {
@@ -207,12 +234,7 @@ function playerInput() {
   const handbrake = keys.has('Space') || keys.has('ShiftLeft');
   let steer = (right ? 1 : 0) - (left ? 1 : 0);
   if (steer === 0 && pointerDown) steer = pointerSteer;
-  return {
-    throttle: up ? 1 : 0,
-    brake: down ? 1 : 0,
-    steer,
-    handbrake,
-  };
+  return { throttle: up ? 1 : 0, brake: down ? 1 : 0, steer, handbrake };
 }
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -242,7 +264,6 @@ document.addEventListener('visibilitychange', () => {
 let accumulator = 0;
 let previous = 0;
 let clock = 0;
-let resultsShownAt = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -252,8 +273,17 @@ function frame(now) {
 
   if (confirmWanted) {
     confirmWanted = false;
-    if (screen === 'title' || screen === 'results') startRace();
-    else if (screen === 'paused') togglePause();
+    if (screen === 'title') startRound(0);
+    else if (screen === 'results') {
+      if (round + 1 < ROUNDS) startRound(round + 1);
+      else {
+        // The season is over: the next press starts a fresh championship from round 1.
+        championship.history.length = 0;
+        championship.totals.fill(0);
+        championship.round = 0;
+        startRound(0);
+      }
+    } else if (screen === 'paused') togglePause();
   }
 
   if (screen === 'race') {
@@ -264,28 +294,27 @@ function frame(now) {
       accumulator -= STEP;
     }
     effects.update(delta, framed.cars, marks);
-    if (race.state.phase === PHASE_DONE) {
-      const car = race.cars[0];
-      if (car.bestLap !== null) {
-        const best = readBest();
-        if (best === null || car.bestLap < best) saveBest(car.bestLap);
+    if (framed.state.phase === PHASE_DONE) {
+      if (!awarded) {
+        awardRound(championship, framed.track.circuit.id, framed);
+        awarded = true;
+        const car = framed.cars[0];
+        if (car.bestLap !== null) {
+          const best = readBest();
+          if (best === null || car.bestLap < best) saveBest(car.bestLap);
+        }
+        announce(`Chequered flag. You finished ${car.place}.`);
       }
       screen = 'results';
-      resultsShownAt = clock;
-      announce(`Chequered flag. You finished ${race.cars[0].place}.`);
     } else {
       followPlayer(delta);
     }
   } else if (screen === 'title') {
-    // A slow drift over the whole cape, so the title screen shows the circuit it is about.
-    frameOverview(camera, track.bounds, 30 + Math.sin(clock * 0.16) * 26);
+    frameOverview(camera, track.bounds, 34 + Math.sin(clock * 0.16) * 24);
     camera.rot = Math.sin(clock * 0.08) * 0.015;
-    const car = race.cars[0];
-    if (race.state.phase === PHASE_GRID && clock > 2) {
-      // The grid lights a car at a time while the title sits there.
+    if (framed.state.phase === PHASE_GRID && clock > 1.5) {
       race.step(STEP, { throttle: 0, brake: 0, steer: 0, handbrake: false });
     }
-    void car;
   } else if (screen === 'results') {
     frameOverview(camera, track.bounds, 30);
   }
@@ -295,7 +324,7 @@ function frame(now) {
 
 /** The chase camera trails the car, and leans into a corner instead of snapping. */
 function followPlayer(delta) {
-  const car = race.cars[0];
+  const car = framed.cars[0];
   const speedShare = Math.min(1, Math.abs(car.speed) / 320);
   const zoom = 1.85 + speedShare * 0.35;
   const targetRot = -Math.PI / 2 - car.heading;
@@ -320,12 +349,20 @@ function followPlayer(delta) {
 
 // A handle for a test harness and a curious player: the state this loop is driving, read-only.
 window.__game = {
-  race,
-  track,
-  camera,
-  startRace,
+  get race() {
+    return framed;
+  },
   get raceNow() {
     return framed;
+  },
+  get track() {
+    return track;
+  },
+  camera,
+  championship,
+  startRound,
+  get round() {
+    return round;
   },
   get screen() {
     return screen;
@@ -333,8 +370,10 @@ window.__game = {
   snapshot: () => ({
     phase: framed.state.phase,
     time: Number(framed.state.time.toFixed(2)),
-    lapLength: Math.round(track.length),
     screen,
+    round,
+    circuit: framed.track.circuit.id,
+    lapLength: Math.round(framed.track.length),
     cars: framed.cars.map((car) => ({
       team: car.team.name,
       place: car.place,
@@ -342,6 +381,9 @@ window.__game = {
       speed: Math.round(car.speed),
       lat: Number(car.lat.toFixed(1)),
       slip: Math.round(car.slip),
+      tyre: Number(car.tyre.toFixed(2)),
+      fuel: Number(car.fuel.toFixed(2)),
+      draft: Number((car.draft ?? 0).toFixed(2)),
       off: car.offTrack,
       finished: car.finished,
     })),
@@ -351,8 +393,12 @@ window.__game = {
 layOut();
 
 if (shot !== null) {
-  // A staged screenshot: pose the race, paint two frames, and tell the capture it is ready.
-  const scene = poseScene(shot, track, seed, { effects, marks });
+  // A staged screenshot: pose the round, paint two frames, and tell the capture it is ready.
+  const scene = poseScene(shot, seed, { effects, marks, championship });
+  round = scene.round ?? 0;
+  track = scene.track;
+  painter = scene.painter;
+  weather = createWeather(track.weather);
   framed = scene.race;
   camera.x = scene.camera.x;
   camera.y = scene.camera.y;
@@ -362,10 +408,9 @@ if (shot !== null) {
   camera.height = scene.camera.height;
   camera.left = scene.camera.left;
   camera.top = scene.camera.top;
-  race.state.phase = shot === 'results' ? PHASE_DONE : PHASE_RACING;
   let painted = 0;
   const paintShot = () => {
-    paint(shot === 'results' ? 'results' : 'race', 12.0);
+    paint(scene.screen ?? 'race', 12.0);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paintShot);
     else window.__shotReady = true;
@@ -378,5 +423,3 @@ if (shot !== null) {
 }
 
 void PHASE_GRID;
-void PHASE_RACING;
-void frameChase;
