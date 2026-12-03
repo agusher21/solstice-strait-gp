@@ -3,7 +3,7 @@
 // circuit hangs its corners on. It draws in world coordinates and lets the camera place the view, so
 // a wide overview and a chase frame are the same drawing at two zooms.
 
-import { CAR, TRACK } from './config.js';
+import { CAR, TRACK, WORLD } from './config.js';
 import { themeFor } from './theme.js';
 import {
   cityBlocks,
@@ -95,7 +95,6 @@ export function createTrackPainter(track, random) {
     ctx.stroke(edgeLeft);
     ctx.stroke(edgeRight);
     paintStartLine(ctx);
-    paintPads(ctx, time);
   }
 
   /** The boost pads: a strip of chevrons on the road, running with the direction of travel. */
@@ -140,10 +139,10 @@ export function createTrackPainter(track, random) {
     }
   }
 
-  function paintProps(ctx, camera, time) {
-    for (const item of props) {
-      if (item.x < camera.left - 300 || item.x > camera.left + camera.width + 300) continue;
-      if (item.y < camera.top - 300 || item.y > camera.top + camera.height + 300) continue;
+  /** Props that move or pulse are painted every frame; the rest are baked into the world layer. */
+  const LIVE_KINDS = new Set(['lighthouse', 'neon']);
+
+  function paintOne(ctx, item, time) {
       ctx.save();
       ctx.translate(item.x, item.y);
       ctx.rotate(item.heading ?? 0);
@@ -194,6 +193,14 @@ export function createTrackPainter(track, random) {
           break;
       }
       ctx.restore();
+  }
+
+  function paintProps(ctx, camera, time) {
+    for (const item of props) {
+      if (!LIVE_KINDS.has(item.kind)) continue;
+      if (item.x < camera.left - 300 || item.x > camera.left + camera.width + 300) continue;
+      if (item.y < camera.top - 300 || item.y > camera.top + camera.height + 300) continue;
+      paintOne(ctx, item, time);
     }
     paintGantry(ctx, time);
   }
@@ -485,14 +492,31 @@ export function createTrackPainter(track, random) {
     void time;
   }
 
+  // The world does not change between frames, so it is painted once into a layer the size of the
+  // map and blitted each frame; only the lights, the pads and the cars are painted live.
+  const layer = typeof OffscreenCanvas !== 'undefined'
+    ? new OffscreenCanvas(WORLD.width, WORLD.height)
+    : Object.assign(document.createElement('canvas'), { width: WORLD.width, height: WORLD.height });
+  const lctx = layer.getContext('2d');
+  paintGround(lctx, { left: 0, top: 0, width: WORLD.width, height: WORLD.height });
+  paintSurface(lctx, 0);
+  for (const item of props) if (!LIVE_KINDS.has(item.kind)) paintOne(lctx, item, 0);
+
   return {
     theme,
     world,
     road,
     props,
+    layer,
     draw(ctx, camera, time) {
-      paintGround(ctx, camera);
-      paintSurface(ctx, time);
+      // Only the part of the baked map the camera can see is sampled, which keeps a wide overview
+      // from filtering the whole 2200x1400 layer every frame.
+      const sx = Math.max(0, Math.floor(camera.left - 40));
+      const sy = Math.max(0, Math.floor(camera.top - 40));
+      const sw = Math.min(WORLD.width - sx, Math.ceil(camera.width + 80));
+      const sh = Math.min(WORLD.height - sy, Math.ceil(camera.height + 80));
+      ctx.drawImage(layer, sx, sy, sw, sh, sx, sy, sw, sh);
+      paintPads(ctx, time);
       paintProps(ctx, camera, time);
     },
     bounds: track.bounds,

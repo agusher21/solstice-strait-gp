@@ -84,7 +84,7 @@ function paint(screen, time) {
   ctx.save();
   applyCamera(ctx, camera);
   painter.draw(ctx, camera, time);
-  marks.draw(ctx);
+  marks.draw(ctx, camera);
   effects.draw(ctx);
   drawField(ctx, framed, time, { night: painter.theme.night });
   weather.spray(ctx, framed.cars);

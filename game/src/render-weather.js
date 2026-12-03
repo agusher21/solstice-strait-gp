@@ -9,7 +9,7 @@ function rain(ctx, time, intensity = 1) {
   ctx.strokeStyle = 'rgba(190,215,255,0.34)';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
-  for (let index = 0; index < 210; index += 1) {
+  for (let index = 0; index < 140; index += 1) {
     const seed = index * 0.61803;
     const speed = 720 + (index % 7) * 90;
     const x = ((seed * 1297 + time * 120) % (VIEW.width + 240)) - 120;

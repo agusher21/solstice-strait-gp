@@ -27,8 +27,16 @@ export function createMarkLayer(width, height) {
       }
       ctx.restore();
     },
-    draw(ctx) {
-      ctx.drawImage(canvas, 0, 0);
+    draw(ctx, camera) {
+      if (camera === undefined) {
+        ctx.drawImage(canvas, 0, 0);
+        return;
+      }
+      const sx = Math.max(0, Math.floor(camera.left - 20));
+      const sy = Math.max(0, Math.floor(camera.top - 20));
+      const sw = Math.min(canvas.width - sx, Math.ceil(camera.width + 40));
+      const sh = Math.min(canvas.height - sy, Math.ceil(camera.height + 40));
+      ctx.drawImage(canvas, sx, sy, sw, sh, sx, sy, sw, sh);
     },
   };
 }
